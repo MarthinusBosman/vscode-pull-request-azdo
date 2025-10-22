@@ -137,9 +137,8 @@ export class PullRequestModel implements IPullRequestModel {
 
 		const org = this.azdoRepository.azdo?.orgUrl;
 		const project = this.azdoRepository.azdo?.projectName;
-		return `${org}/${this.item.repository?.project?.name ?? project}/_git/${
-			this.item.repository?.name
-		}/pullrequest/${this.getPullRequestId()}`;
+		return `${org}/${this.item.repository?.project?.name ?? project}/_git/${this.item.repository?.name
+			}/pullrequest/${this.getPullRequestId()}`;
 	}
 
 	public head: GitHubRef;
@@ -776,8 +775,7 @@ export class PullRequestModel implements IPullRequestModel {
 
 		const commonCommit = allChanges.length > 0 ? (await this.getCommitDiffs(base, target, useCommonCommit))?.commonCommit ?? this.mergeBase! : this.mergeBase!;
 		Logger.debug(
-			`Fetching file changes for PR #${this.getPullRequestId()}. base: ${base.version}, mergeBase: ${
-				this.mergeBase
+			`Fetching file changes for PR #${this.getPullRequestId()}. base: ${base.version}, mergeBase: ${this.mergeBase
 			}, commonCommit: ${commonCommit}, target: ${target.version}, diffBaseSetting: ${diffBase}, total changes: ${allChanges.length}`,
 			PullRequestModel.ID,
 		);
