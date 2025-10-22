@@ -622,6 +622,8 @@ export class PullRequestModel implements IPullRequestModel {
 		base: GitBaseVersionDescriptor,
 		target: GitBaseVersionDescriptor,
 		diffCommonCommit?: boolean,
+		$top?: number,
+		$skip?: number,
 	): Promise<GitCommitDiffs | undefined> {
 		const azdoRepo = await this.azdoRepository.ensure();
 		const repoId = (await azdoRepo.getRepositoryId()) || '';
@@ -633,8 +635,8 @@ export class PullRequestModel implements IPullRequestModel {
 			repoId,
 			undefined,
 			String(diffCommonCommit) as any,
-			undefined,
-			undefined,
+			$top,
+			$skip,
 			base,
 			target,
 		);
@@ -758,18 +760,31 @@ export class PullRequestModel implements IPullRequestModel {
 		const diffBase = vscode.workspace.getConfiguration(SETTINGS_NAMESPACE).get<string>('diffBase');
 		const useCommonCommit = diffBase !== DiffBaseConfig.head;
 
-		const commitDiffs = await this.getCommitDiffs(base, target, useCommonCommit);
-		const commonCommit = commitDiffs?.commonCommit ?? this.mergeBase!;
+		// Fetch all changes using pagination
+		const allChanges: GitChange[] = [];
+		const pageSize = 1000; // Azure DevOps API max $top is 1000
+		let skip = 0;
+		let hasMoreChanges = true;
+
+		while (hasMoreChanges) {
+			const commitDiffs = await this.getCommitDiffs(base, target, useCommonCommit, pageSize, skip);
+			const changes = commitDiffs?.changes?.filter(c => (c.item?.gitObjectType as any) === 'blob') || [];
+			allChanges.push(...changes);
+			hasMoreChanges = changes.length === pageSize;
+			skip += pageSize;
+		}
+
+		const commonCommit = allChanges.length > 0 ? (await this.getCommitDiffs(base, target, useCommonCommit))?.commonCommit ?? this.mergeBase! : this.mergeBase!;
 		Logger.debug(
 			`Fetching file changes for PR #${this.getPullRequestId()}. base: ${base.version}, mergeBase: ${
 				this.mergeBase
-			}, commonCommit: ${commitDiffs?.commonCommit}, target: ${target.version}, diffBaseSetting: ${diffBase}`,
+			}, commonCommit: ${commonCommit}, target: ${target.version}, diffBaseSetting: ${diffBase}, total changes: ${allChanges.length}`,
 			PullRequestModel.ID,
 		);
 
 		const baseCommit = diffBase !== DiffBaseConfig.head ? commonCommit : base.version!;
 
-		const changes = commitDiffs?.changes?.filter(c => (c.item?.gitObjectType as any) === 'blob'); // The API returns string not enum (int)
+		const changes = allChanges;
 		if (!changes?.length) {
 			Logger.debug(
 				`Fetch file changes, base, head and merge base of PR #${this.getPullRequestId()} - No changes found - done`,
